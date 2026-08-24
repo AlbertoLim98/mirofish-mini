@@ -1,0 +1,7 @@
+streamlit>=1.38
+openai>=1.40
+python-dotenv>=1.0
+networkx>=3.3
+matplotlib>=3.9
+numpy>=1.26
+fastembed>=0.3

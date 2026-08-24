@@ -1,0 +1,16 @@
+# Chiavi e segreti — NON vanno mai su GitHub
+.env
+.streamlit/secrets.toml
+
+# File generati durante l'esecuzione
+*.db
+grafo_entita.json
+persone_generate.json
+memoria_*.json
+feed_finale.json
+__pycache__/
+*.pyc
+
+# Ambiente virtuale (se ne crei uno)
+venv/
+.venv/
