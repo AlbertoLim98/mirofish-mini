@@ -112,6 +112,30 @@ class Persona:
         )
 
 
+def _testo_risposta(response) -> str | None:
+    """
+    Estrae in modo sicuro il testo generato dal modello.
+
+    Normalmente ci si aspetta che `response.choices[0].message.content`
+    esista sempre, ma a volte un provider (soprattutto sui modelli
+    gratuiti, quando sono sovraccarichi o hanno un problema momentaneo)
+    restituisce una risposta HTTP 200 "valida" per la libreria openai, ma
+    con `choices` vuoto o assente, invece di un vero errore. In quel caso
+    `response.choices[0]` farebbe crashare l'app con un TypeError.
+
+    Questa funzione restituisce il testo se c'è, oppure None se la
+    risposta non ha il formato atteso — così il chiamante può trattarlo
+    come un fallimento "normale" (stesso trattamento di una chiamata LLM
+    fallita) invece di far crashare l'intera app.
+    """
+    if response is None or not getattr(response, "choices", None):
+        return None
+    messaggio = getattr(response.choices[0], "message", None)
+    if messaggio is None:
+        return None
+    return messaggio.content
+
+
 def _strip_code_fences(text: str) -> str:
     """Toglie ```json ... ``` se l'LLM lo aggiunge nonostante le istruzioni."""
     cleaned = text.strip()
@@ -164,7 +188,14 @@ async def extract_entities_relations(text: str, client: AsyncOpenAI, model: str)
         st.error(f"Chiamata LLM fallita durante l'estrazione: {e}")
         return {"entities": [], "relations": []}
 
-    raw = response.choices[0].message.content
+    raw = _testo_risposta(response)
+    if raw is None:
+        st.warning(
+            "Il modello ha restituito una risposta vuota o incompleta durante l'estrazione "
+            "(capita quando il provider gratuito è sovraccarico o ha esaurito la quota): riprova tra poco."
+        )
+        return {"entities": [], "relations": []}
+
     cleaned = _strip_code_fences(raw)
     try:
         return json.loads(cleaned)
@@ -282,7 +313,14 @@ async def generate_persona_traits(contesto: str, client: AsyncOpenAI, model: str
         st.warning(f"Chiamata LLM fallita per un'entità: {e}")
         return {"bio": "(non generata)", "traits": ["sconosciuto"], "opinion_bias": "(non determinato)"}
 
-    raw = response.choices[0].message.content
+    raw = _testo_risposta(response)
+    if raw is None:
+        st.warning(
+            "Il modello ha restituito una risposta vuota per un'entità "
+            "(capita quando il provider gratuito è sovraccarico o ha esaurito la quota)."
+        )
+        return {"bio": "(non generata)", "traits": ["sconosciuto"], "opinion_bias": "(non determinato)"}
+
     cleaned = _strip_code_fences(raw)
     try:
         return json.loads(cleaned)
@@ -486,7 +524,13 @@ class Agente:
         except Exception as e:
             return {"action": "niente", "content": "", "target_post_id": None}, f"(errore LLM: {e})"
 
-        raw = response.choices[0].message.content
+        raw = _testo_risposta(response)
+        if raw is None:
+            return (
+                {"action": "niente", "content": "", "target_post_id": None},
+                "(risposta del modello vuota o incompleta: provider gratuito probabilmente sovraccarico)",
+            )
+
         cleaned = _strip_code_fences(raw)
         try:
             decisione = json.loads(cleaned)
